@@ -45,7 +45,7 @@ struct SharedTimer: Equatable, Sendable {
 
     /// What a change looks like to the others, after their name: "paused", "added 5 min",
     /// "skipped to a short break", "started Flowtime". The relay passes it on as is (60 chars max).
-    static func describe(from old: SharedTimer, to new: SharedTimer) -> String {
+    static func describe(from old: SharedTimer, to new: SharedTimer, now: Date = Date()) -> String {
         let phaseChanged = old.phase != new.phase
         let newSession = phaseChanged || old.startedAt == nil
             || abs((old.startedAt?.timeIntervalSince1970 ?? 0) - (new.startedAt?.timeIntervalSince1970 ?? 0)) > 1.5
@@ -80,13 +80,22 @@ struct SharedTimer: Equatable, Sendable {
                 }
                 return "started \(named(new.phase))"
             }
-            if old.state == .paused { return added > 0 ? "resumed and added \(added) min" : "resumed" }
-            if old.state == .finished { return "added \(max(1, added)) min" }
+            if old.state == .paused {
+                if added < 0 { return "resumed and removed \(-added) min" }
+                return added > 0 ? "resumed and added \(added) min" : "resumed"
+            }
+            if old.state == .finished {
+                // The total also takes in any overtime; what was added is what's left now.
+                let left = new.endsAt.map { Int(($0.timeIntervalSince(now) / 60).rounded()) } ?? added
+                return "added \(max(1, left)) min"
+            }
             if added > 0 { return "added \(added) min" }
+            if added < 0 { return "removed \(-added) min" }
             return "changed the time"
         case .paused:
             if newSession { return "started and paused \(named(new.phase))" }
             if old.state == .paused && added > 0 { return "added \(added) min" }
+            if old.state == .paused && added < 0 { return "removed \(-added) min" }
             return "paused"
         case .finished:
             if wasFlowing { return "stopped Flowtime" }

@@ -47,7 +47,17 @@ struct LinkDescribeTests {
 
     @Test func addsTime() {
         #expect(say(running(), running(min: 30)) == "added 5 min")
-        #expect(say(finished(), running(min: 30)) == "added 5 min")
+        // Reopened right at the end, and after 8 minutes of overtime: 5 minutes added either way.
+        #expect(SharedTimer.describe(from: finished(), to: running(min: 30),
+                                     now: now.addingTimeInterval(25 * 60)) == "added 5 min")
+        #expect(SharedTimer.describe(from: finished(), to: running(min: 38),
+                                     now: now.addingTimeInterval(33 * 60)) == "added 5 min")
+    }
+
+    @Test func removesTime() {
+        #expect(say(running(), running(min: 20)) == "removed 5 min")
+        #expect(say(paused(), paused(min: 24)) == "removed 1 min")
+        #expect(say(paused(), running(min: 20)) == "resumed and removed 5 min")
     }
 
     @Test func movesOnAfterASession() {

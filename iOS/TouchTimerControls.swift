@@ -179,8 +179,8 @@ private struct ProjectPill: View {
 }
 
 
-/// The row under the ring, like the Mac's:  [length or Add Time] [Reset]  ·····  [•••]
-/// Idle: the length (with presets and the mode). Running or paused: Add Time and Reset, or Finish in
+/// The row under the ring, like the Mac's:  [length or Adjust Time] [Reset]  ·····  [•••]
+/// Idle: the length (with presets and the mode). Running or paused: Adjust Time and Reset, or Finish in
 /// Flowtime. Finished: the button that moves on fills the row. Finishing early, logging a
 /// distraction and skipping sit in •••. On a narrow screen the labels shrink to their icons.
 struct TouchControlPills: View {
@@ -207,7 +207,7 @@ struct TouchControlPills: View {
                     .glassEffectID("leading", in: glass)
             case .running, .paused:
                 Group {
-                    if engine.isFlowtime { finishPill } else { addTimeMenu(compact: compact) }
+                    if engine.isFlowtime { finishPill } else { adjustTimeMenu(compact: compact) }
                 }
                 .glassEffectID("leading", in: glass)
                 resetPill(compact: compact)
@@ -295,25 +295,21 @@ struct TouchControlPills: View {
 
     // MARK: Running or paused
 
-    private func addTimeMenu(compact: Bool) -> some View {
+    private func adjustTimeMenu(compact: Bool) -> some View {
         Menu {
-            Section("Add Time") {
-                Button("1 Minute", systemImage: "plus") { engine.extend(by: 60) }
-                Button("5 Minutes", systemImage: "plus") { engine.extend(by: 300) }
-                Button("10 Minutes", systemImage: "plus") { engine.extend(by: 600) }
-            }
+            AdjustTimeItems()
         } label: {
             if compact {
-                Image(systemName: "plus")
+                Image(systemName: "plusminus")
                     .frame(width: Pill.height)
                     .pill(square: true)
             } else {
-                Label("Add Time", systemImage: "plus")
+                Label("Adjust Time", systemImage: "plusminus")
                     .fixedSize()
                     .pill()
             }
         }
-        .accessibilityLabel("Add Time")
+        .accessibilityLabel("Adjust Time")
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)

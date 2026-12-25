@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The phase switch on the left; on the Mac, "Link" on the right; on iPhone and iPad, the
-/// timer's controls (length, or Add Time and Reset).
+/// timer's controls (length, or Adjust Time and Reset).
 /// (Today's goal progress lives in Insights → Overview, with the other goals.)
 struct PhaseHeader: View {
     var body: some View {
@@ -222,4 +222,25 @@ extension View {
 extension EnvironmentValues {
     /// Changes every time the timer is presented (each time the Mac popup opens).
     @Entry var presentationCount = 0
+}
+
+/// The menu behind Adjust Time: more or less time for the running or paused session.
+struct AdjustTimeItems: View {
+    @Environment(TimerEngine.self) private var engine
+
+    var body: some View {
+        Section("Add Time") {
+            ForEach([1, 5, 10], id: \.self) { minutes in
+                Button(title(minutes), systemImage: "plus") { engine.extend(by: Double(minutes) * 60) }
+            }
+        }
+        Section("Remove Time") {
+            ForEach([1, 5, 10], id: \.self) { minutes in
+                Button(title(minutes), systemImage: "minus") { engine.shorten(by: Double(minutes) * 60) }
+                    .disabled(minutes > engine.removableMinutes)
+            }
+        }
+    }
+
+    private func title(_ minutes: Int) -> String { minutes == 1 ? "1 Minute" : "\(minutes) Minutes" }
 }

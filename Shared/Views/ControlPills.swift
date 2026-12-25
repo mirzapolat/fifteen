@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The row under the ring:  [length or Add Time] [reset]  ·····  [history] […]
+/// The row under the ring:  [length or Adjust Time] [reset]  ·····  [history] […]
 /// The ring itself starts and pauses. When a session ends, the length pill grows into a tinted
 /// "Take a Break" (or "Back to Focus") so moving on is one click.
 struct ControlPills: View {
@@ -78,7 +78,7 @@ struct ControlPills: View {
         }
     }
 
-    /// Idle: pick a length (or a preset, or the mode). Running: add time.
+    /// Idle: pick a length (or a preset, or the mode). Running: add or remove time.
     private var lengthMenu: some View {
         Menu {
             if engine.state == .idle {
@@ -109,11 +109,7 @@ struct ControlPills: View {
                     engine.reloadIdle()
                 }
             } else {
-                Section("Add Time") {
-                    Button("1 Minute", systemImage: "plus") { engine.extend(by: 60) }
-                    Button("5 Minutes", systemImage: "plus") { engine.extend(by: 300) }
-                    Button("10 Minutes", systemImage: "plus") { engine.extend(by: 600) }
-                }
+                AdjustTimeItems()
             }
         } label: {
             Label(lengthTitle, systemImage: lengthSymbol)
@@ -125,7 +121,7 @@ struct ControlPills: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(engine.state == .idle ? "Length, presets and mode" : "Add time")
+        .help(engine.state == .idle ? "Length, presets and mode" : "Add or remove time")
     }
 
     /// Common lengths, plus the current one if it's something else (e.g. set by dragging the ring).
@@ -142,12 +138,12 @@ struct ControlPills: View {
     }
 
     private var lengthTitle: String {
-        if engine.state != .idle { return "Add Time" }
+        if engine.state != .idle { return "Adjust Time" }
         return engine.isFlowtime ? "Flow" : "\(Int(engine.total / 60)) min"
     }
 
     private var lengthSymbol: String {
-        if engine.state != .idle { return "plus" }
+        if engine.state != .idle { return "plusminus" }
         return engine.isFlowtime ? "infinity" : "timer"
     }
 

@@ -23,6 +23,9 @@ final class TimerEngine {
     @ObservationIgnored private var lastFocusDuration: TimeInterval = 0
     /// Updated once per displayed second while something is counting.
     private(set) var now = Date()
+    /// Whole minutes that can be taken off the current session with some time still left, up to 10.
+    /// Stored rather than derived from `now`, so an open menu isn't rebuilt every second.
+    private(set) var removableMinutes = 0
     var intention = "" { didSet { save() } }
     /// The project the next sessions count toward (nil = unassigned).
     var projectID: Project.ID? { didSet { save() } }
@@ -273,16 +276,42 @@ final class TimerEngine {
             total += seconds
         case .finished:
             // "Just a few more minutes": reopen the session. Undo the record so it isn't counted twice.
-            if phase == .focus, let last = history.records.last, last.end == endDate {
-                history.delete([last.id])
+            // Found by its ID, as the end date is gone after a relaunch.
+            if phase == .focus, let id = lastRecordID, history.record(id) != nil {
+                history.delete([id])
                 completedInCycle = max(0, completedInCycle - 1)
             }
-            total += seconds
+            // Time already counted past the end is part of the session too.
+            total += overtime + seconds
             endDate = now.addingTimeInterval(seconds)
             state = .running
             emit(.resumed)
         }
         changed()
+    }
+
+    /// Takes time off a running or paused session; the time already spent stays as it is. Never
+    /// ends the session: that's what finishing early and skipping are for.
+    func shorten(by seconds: TimeInterval) {
+        guard isActive, !isFlowtime, seconds > 0 else { return }
+        now = Date()
+        guard remaining(at: now) > seconds else {
+            updateRemovableMinutes()
+            return
+        }
+        if state == .running {
+            endDate = endDate?.addingTimeInterval(-seconds)
+        } else {
+            pausedRemaining = remaining(at: now) - seconds
+        }
+        total -= seconds
+        changed()
+    }
+
+    private func updateRemovableMinutes() {
+        let minutes = isActive && !isFlowtime
+            ? min(10, max(0, Int((remaining(at: now) / 60).rounded(.up)) - 1)) : 0
+        if minutes != removableMinutes { removableMinutes = minutes }
     }
 
     /// After history is wiped: nothing left to rate, no project to count toward, a fresh cycle.
@@ -501,6 +530,7 @@ final class TimerEngine {
     private var needsTicking: Bool { state == .running || isCountingOvertime }
 
     private func startTickerIfNeeded() {
+        updateRemovableMinutes()
         guard needsTicking else {
             ticker?.cancel()
             ticker = nil
@@ -526,6 +556,7 @@ final class TimerEngine {
                 return needsTicking ? 0.25 : nil
             }
             if phase == .focus && prefs.ticking { SoundEngine.shared.tick() }
+            updateRemovableMinutes()
             emit(.tick)
             let fraction = left - left.rounded(.down)
             return (fraction < 0.01 ? 1 : fraction) + 0.005
@@ -595,5 +626,7 @@ final class TimerEngine {
         // A running Flowtime session stays Flowtime even if the setting changed since.
         if state != .idle { linkedMode = s.linkedMode }
         if state == .finished && !isCountingOvertime { endDate = nil }
+        // Setting the intention and project above saved a half-restored snapshot; replace it.
+        save()
     }
 }
