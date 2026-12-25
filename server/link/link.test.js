@@ -5,7 +5,8 @@ import { Registry, normalizeCode, cleanTimer, MAX_MEMBERS, ABANDONED_AFTER_MS } 
 import { startServer } from './server.js';
 
 const idle = { phase: 'focus', mode: 'pomodoro', state: 'idle', total: 1500, endsAt: null, pausedRemaining: null, startedAt: null };
-const running = { ...idle, state: 'running', endsAt: 2_000_000_000, startedAt: 1_999_998_500 };
+const nowSeconds = Math.floor(Date.now() / 1000);
+const running = { ...idle, state: 'running', endsAt: nowSeconds + 1500, startedAt: nowSeconds };
 
 test('codes are six letters without I or O', () => {
   const registry = new Registry();
@@ -21,6 +22,28 @@ test('only the timer fields are kept', () => {
   assert.deepEqual(Object.keys(clean).sort(), ['endsAt', 'mode', 'pausedRemaining', 'phase', 'startedAt', 'state', 'total']);
   assert.equal(cleanTimer({ ...idle, phase: 'nap' }), null);
   assert.equal(cleanTimer({ ...idle, total: -1 }), null);
+});
+
+test('times absurdly far away are turned away', () => {
+  const now = 1_800_000_000, hour = 3600, day = 24 * hour;
+  const at = (endsAt, startedAt) => cleanTimer({ ...running, endsAt, startedAt }, now);
+  assert.ok(at(now + 1500, now));
+  assert.ok(at(now + 12 * hour, now), 'Flowtime');
+  assert.ok(at(now - 5, now - 1505), 'just ran out');
+  assert.ok(cleanTimer({ ...idle, state: 'paused', pausedRemaining: 600, startedAt: now - 60 * day }, now), 'paused for weeks');
+  assert.equal(at(1e300, now), null);
+  assert.equal(at(now + 14 * hour, now), null);
+  assert.equal(at(now + 1500, now + hour), null);
+  assert.equal(at(1, 1), null);
+});
+
+test('a bad update leaves the group as it was', () => {
+  const registry = new Registry();
+  const { group, member } = registry.create({ name: 'John', timer: idle });
+  assert.equal(registry.update(group, member, { timer: { ...running, endsAt: 1e300 }, basedOn: 1 }).accepted, false);
+  assert.equal(group.revision, 1);
+  assert.equal(group.timer.state, 'idle');
+  assert.equal(registry.create({ name: 'Eve', timer: { ...running, endsAt: 1e300 } }).error, 'badTimer');
 });
 
 test('the first update for a revision wins', () => {
@@ -139,5 +162,23 @@ test('two devices stay in step', async () => {
 
   john.close();
   mira.close();
+  await server.close();
+});
+
+test('a device that sends a bad timer gets the group\'s back and stays in step', async () => {
+  const server = await startServer({ port: 0 });
+  const john = client(server.port);
+  await john.open;
+  john.send({ type: 'hello', protocol: 1, name: 'John' });
+  await john.next('welcome');
+  john.send({ type: 'create', timer: idle });
+  await john.next('joined');
+  john.send({ type: 'update', timer: { ...running, endsAt: 1e300 }, basedOn: 1, action: 'x' });
+  const back = await john.next('state');
+  assert.equal(back.rejected, true);
+  assert.equal(back.timer.state, 'idle');
+  john.send({ type: 'update', timer: running, basedOn: back.revision, action: 'started focus' });
+  assert.equal((await john.next('state')).timer.state, 'running');
+  john.close();
   await server.close();
 });

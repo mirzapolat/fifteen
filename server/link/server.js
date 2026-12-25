@@ -120,7 +120,8 @@ export function startServer({ port = PORT, registry = new Registry(registryOptio
       case 'update': {
         if (!group) return send(ws, { type: 'error', code: 'notLinked' });
         const result = registry.update(group, member, message);
-        if (result.error) return send(ws, { type: 'error', code: result.error });
+        // Too late or not a sensible timer: either way the sender goes back to the group's. (An
+        // error instead would leave the app waiting for an answer, and out of step.)
         if (!result.accepted) {
           return send(ws, { type: 'state', revision: group.revision, timer: group.timer, rejected: true });
         }

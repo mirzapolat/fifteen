@@ -13,6 +13,10 @@ const PHASES = new Set(['focus', 'shortBreak', 'longBreak']);
 const STATES = new Set(['idle', 'running', 'paused', 'finished']);
 const MODES = new Set(['pomodoro', 'flowtime']);
 const MAX_SECONDS = 13 * 60 * 60;
+/** Room for clocks that are slightly off. */
+const CLOCK_SLACK = 60;
+/** A paused or finished session can sit for a long while, but not forever. */
+const MAX_AGE_SECONDS = 366 * 24 * 60 * 60;
 
 /** Trims a device name to something sensible to show others. */
 export function cleanName(name) {
@@ -30,14 +34,17 @@ export function normalizeCode(code) {
 }
 
 const isNumber = (v, max = MAX_SECONDS) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max;
-const isTime = (v) => v === null || v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0);
+/** A Unix time (or none) from at most a year ago to `ahead` seconds from now. */
+const isTime = (v, now, ahead) => v === null || v === undefined
+  || (typeof v === 'number' && Number.isFinite(v) && v >= now - MAX_AGE_SECONDS && v <= now + ahead + CLOCK_SLACK);
 
-/** The shared timer: only these fields, checked, so nothing else can ride along. */
-export function cleanTimer(timer) {
+/** The shared timer: only these fields, checked, so nothing else can ride along. `now` is in Unix
+ *  seconds: a time absurdly far away would crash the apps that show it. */
+export function cleanTimer(timer, now = Date.now() / 1000) {
   if (!timer || typeof timer !== 'object') return null;
   const { phase, mode, state, total, endsAt, pausedRemaining, startedAt } = timer;
   if (!PHASES.has(phase) || !STATES.has(state) || !MODES.has(mode) || !isNumber(total)) return null;
-  if (!isTime(endsAt) || !isTime(startedAt)) return null;
+  if (!isTime(endsAt, now, MAX_SECONDS) || !isTime(startedAt, now, 0)) return null;
   if (pausedRemaining !== null && pausedRemaining !== undefined && !isNumber(pausedRemaining)) return null;
   return {
     phase, mode, state, total,
@@ -96,7 +103,7 @@ export class Registry {
    *  (after a restart) can bring it back under the code everyone knows, but only with that
    *  group's ticket; otherwise the answer would reveal which codes are in use. */
   create({ name, timer, preferredCode, ticket }) {
-    const clean = cleanTimer(timer);
+    const clean = cleanTimer(timer, this.now() / 1000);
     if (!clean) return { error: 'badTimer' };
     const wanted = normalizeCode(preferredCode);
     const code = wanted && this.ownsCode(wanted, ticket) && !this.groups.has(wanted) ? wanted : this.newCode();
@@ -130,7 +137,7 @@ export class Registry {
 
   /** First update for a revision wins. */
   update(group, member, { timer, basedOn }) {
-    const clean = cleanTimer(timer);
+    const clean = cleanTimer(timer, this.now() / 1000);
     if (!clean) return { accepted: false, error: 'badTimer' };
     if (basedOn !== group.revision) return { accepted: false };
     group.timer = clean;
