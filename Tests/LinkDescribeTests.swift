@@ -84,3 +84,33 @@ struct LinkDescribeTests {
         #expect(say(running(.shortBreak, min: 5), finished(.shortBreak, min: 5)) == "ended the break early")
     }
 }
+
+/// Timers from other devices (or an old save) can't carry values that would crash the app.
+struct SharedTimerSanitizingTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func leavesRealTimersAlone() {
+        let running = SharedTimer(phase: .focus, mode: .pomodoro, state: .running, total: 1500,
+                                  endsAt: now.addingTimeInterval(1380.25), startedAt: now.addingTimeInterval(-119.75))
+        #expect(running.sanitized(at: now) == running)
+        let flowing = SharedTimer(phase: .focus, mode: .flowtime, state: .running, total: 12 * 3600,
+                                  endsAt: now.addingTimeInterval(12 * 3600), startedAt: now)
+        #expect(flowing.sanitized(at: now) == flowing)
+        let paused = SharedTimer(phase: .focus, mode: .pomodoro, state: .paused, total: 1500,
+                                 pausedRemaining: 600, startedAt: now.addingTimeInterval(-60 * 86400))
+        #expect(paused.sanitized(at: now) == paused)
+    }
+
+    @Test(arguments: [1e300, -1e300, .infinity, -.infinity, .nan])
+    func boundsAbsurdValues(value: Double) throws {
+        let t = SharedTimer(phase: .focus, mode: .pomodoro, state: .running, total: value,
+                            endsAt: Date(timeIntervalSince1970: value), pausedRemaining: value,
+                            startedAt: Date(timeIntervalSince1970: value)).sanitized(at: now)
+        let allowed = 0...SharedTimer.maxLength
+        #expect(allowed.contains(t.total))
+        #expect(allowed.contains(try #require(t.pausedRemaining)))
+        #expect(try #require(t.endsAt).timeIntervalSince(now) <= SharedTimer.maxLength)
+        #expect(try #require(t.startedAt).timeIntervalSince(now) <= 60)
+        #expect(TimeFormat.clock(try #require(t.endsAt).timeIntervalSince(now)).isEmpty == false)
+    }
+}

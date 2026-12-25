@@ -310,7 +310,7 @@ final class TimerEngine {
 
     private func updateRemovableMinutes() {
         let minutes = isActive && !isFlowtime
-            ? min(10, max(0, Int((remaining(at: now) / 60).rounded(.up)) - 1)) : 0
+            ? Int(min(10, max(0, (remaining(at: now) / 60).rounded(.up) - 1))) : 0
         if minutes != removableMinutes { removableMinutes = minutes }
     }
 
@@ -608,10 +608,14 @@ final class TimerEngine {
               let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         phase = s.phase
         state = s.state
-        total = s.total
-        endDate = s.endDate
-        pausedRemaining = s.pausedRemaining
-        sessionStart = s.sessionStart
+        // A bad value saved by an earlier version mustn't crash every launch.
+        let times = SharedTimer(phase: s.phase, mode: s.linkedMode ?? .pomodoro, state: s.state, total: s.total,
+                                endsAt: s.endDate, pausedRemaining: s.pausedRemaining,
+                                startedAt: s.sessionStart).sanitized(at: Date())
+        total = times.total
+        endDate = times.endsAt
+        pausedRemaining = times.pausedRemaining
+        sessionStart = times.startedAt
         completedInCycle = s.completedInCycle
         distractions = s.distractions
         intention = s.intention

@@ -373,6 +373,7 @@ final class LinkSession {
             case "noSuchCode": fail("No group with that code. Check the letters with your friend.")
             case "full": fail("That group is full (8 devices).")
             case "rateLimited": fail("Too many tries. Wait a few minutes, then try again.")
+            case "badTimer": fail("This timer can't be shared. Check that your date and time are right, then try again.")
             case "protocol": fail("Update Fifteen to link with this group.")
             case "groupGone":
                 // The relay forgot the group (it restarted, or everyone was away for a long time).
@@ -483,7 +484,7 @@ final class LinkSession {
     // MARK: Keeping in step
 
     private func accept(_ wire: WireTimer, revision: Int, adopt: Bool) {
-        let timer = local(wire)
+        let timer = local(wire).sanitized(at: Date())
         group = timer
         self.revision = revision
         if adopt { engine.adopt(timer) }

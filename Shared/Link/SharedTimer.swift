@@ -15,6 +15,29 @@ struct SharedTimer: Equatable, Sendable {
     /// When this session started; tells one session from the next.
     var startedAt: Date?
 
+    /// Longer than any real session: a Flowtime one runs up to 12 hours.
+    static let maxLength: TimeInterval = 13 * 3600
+
+    /// The same timer with every value within reason. It can come from another device or an old
+    /// save, and one absurd date would crash everything that counts down to it.
+    func sanitized(at now: Date) -> SharedTimer {
+        func length(_ x: TimeInterval) -> TimeInterval { x.isFinite ? min(Self.maxLength, max(0, x)) : 0 }
+        func date(_ d: Date, ahead: TimeInterval) -> Date {
+            let away = d.timeIntervalSince(now)
+            guard away.isFinite else { return now }
+            // Untouched when it's fine, so sessions still match to the split second.
+            if away > ahead { return now.addingTimeInterval(ahead) }
+            if away < -366 * 86400 { return now.addingTimeInterval(-366 * 86400) }
+            return d
+        }
+        var t = self
+        t.total = length(total)
+        t.pausedRemaining = pausedRemaining.map(length)
+        t.endsAt = endsAt.map { date($0, ahead: Self.maxLength) }
+        t.startedAt = startedAt.map { date($0, ahead: 60) }
+        return t
+    }
+
     /// A running timer whose end has passed has finished, whether or not a device noticed yet.
     private func settled(at now: Date) -> RunState {
         if state == .running, let endsAt, endsAt <= now.addingTimeInterval(0.25) { return .finished }
